@@ -1,0 +1,14 @@
+# plugins.txt is generated from the live controller and committed; nothing else generated here
+
+# Never commit secrets, exports or keys
+jenkins-export*.yaml
+secrets/
+*.pem
+*.key
+id_*
+ci-lab
+ci-lab.pub
+ci-lab-ecdsa*
+.env
+*.token
+*.par

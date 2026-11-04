@@ -1,0 +1,109 @@
+# Lab 9: Jenkins configuration as code (Configuration as Code plugin).
+# Built from the live controller's export, trimmed to what the Lab 1-8 pipelines need.
+#
+# Every ${VARIABLE} is read when Jenkins starts, from a file of that name in /run/secrets
+# (mounted read-only from the host) or from the container environment. Nothing secret is
+# in this repository. ${NAME:-default} gives a default for non-secret values.
+
+configuration-as-code:
+  # A typo or a removed setting stops Jenkins from starting instead of being ignored.
+  unknown: "reject"
+  deprecated: "warn"
+  restricted: "reject"
+
+jenkins:
+  systemMessage: "Configured by code: github.com/abdulzaferdevops/jenkins-config-as-code"
+  numExecutors: 2
+  mode: NORMAL
+  markupFormatter: "plainText"
+  slaveAgentPort: -1            # no inbound agents: everything runs on the controller
+  remotingSecurity:
+    enabled: true
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: false
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          name: "Administrator"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "APP_HOST"
+            value: "${APP_HOST:-10.0.0.34}"
+          - key: "OCIR_HOST"
+            value: "${OCIR_HOST:-ocir.me-dcc-muscat-1.oci.oraclecloud9.com}"
+          - key: "OCIR_NAMESPACE"
+            value: "${OCIR_NAMESPACE}"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - basicSSHUserPrivateKey:
+              scope: GLOBAL
+              id: "app-server-deploy"
+              description: "Lab deploy user on app-server-lab"
+              username: "deploy"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${APP_SERVER_DEPLOY_KEY}"
+          - string:
+              scope: GLOBAL
+              id: "github-webhook-secret"
+              description: "GitHub webhook shared secret"
+              secret: "${GITHUB_WEBHOOK_SECRET}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "ocir-push"
+              description: "OCIR push - personal auth token, revoke after the labs"
+              username: "${OCIR_USERNAME}"
+              password: "${OCIR_PASSWORD}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "github-pr-checks"
+              description: "Lab 8 - fine-grained token: commit statuses, contents, pull requests"
+              username: "abdulzaferdevops"
+              password: "${GITHUB_PR_CHECKS_TOKEN}"
+
+security:
+  gitHostKeyVerificationConfiguration:
+    sshHostKeyVerificationStrategy: "knownHostsFileVerificationStrategy"
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: true
+
+unclassified:
+  location:
+    url: "${JENKINS_URL:-http://localhost:8080/}"
+
+  gitHubPluginConfig:
+    hookUrl: "${JENKINS_URL:-http://localhost:8080/}github-webhook/"
+    hookSecretConfigs:
+      - credentialsId: "github-webhook-secret"
+        signatureAlgorithm: "SHA256"
+
+  globalLibraries:              # Global Trusted Pipeline Libraries
+    libraries:
+      - name: "ci-labs"
+        defaultVersion: "main"
+        retriever:
+          modernSCM:
+            libraryPath: "./"
+            scm:
+              gitSource:
+                remote: "https://github.com/abdulzaferdevops/jenkins-shared-library.git"
+                traits:
+                  - "gitBranchDiscovery"
+                  - "gitTagDiscovery"
+
+# Jobs are defined with Job DSL in a separate file.
+jobs:
+  - file: "/usr/share/jenkins/casc/jobs.groovy"
